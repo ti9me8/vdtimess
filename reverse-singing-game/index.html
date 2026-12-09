@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse Singing Game</title>
+<meta name="claude:search" content="A party game for two players: one sings a song, the app plays it backwards, the other copies the backwards sound and the app reverses that copy so they can guess the song. Upload or record clips, play them reversed, and keep a history of rounds with guesses and scores. Dark stage look with coral, teal and gold.">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap");
+/* VOICE: party game, spoken and short
+   IDEA: a tape deck that plays both ways
+   PICTURE: the game itself, waveforms mirrored
+   COLOUR/TYPE: coral record, teal backwards, gold payoff; Bricolage Grotesque from the design system
+   LAYOUT: one column, a step panel, then history */
+:root{color-scheme:dark;--bg:#15121c;--surface:#211c2b;--surface-raised:#2c2538;--ink:#f6f1ea;--ink-muted:#b4aabf;--border:#3d3449;--rec:#ff6a4d;--on-rec:#1b1622;--rewind:#2fd6c3;--on-rewind:#10201e;--gold:#ffcf4a;--on-gold:#1b1622;--danger:#ff8a8a;--focus:#ffcf4a;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--radius-sm:8px;--radius-md:14px;--radius-lg:24px;--radius-pill:999px;--font-display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;--font-sans:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;--font-mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;--shadow-card:0 12px 32px rgba(0,0,0,.35)}
+:root[data-theme=light]{color-scheme:light;--bg:#fbf6ee;--surface:#ffffff;--surface-raised:#f3ebdf;--ink:#1b1622;--ink-muted:#5e5468;--border:#e3d9cb;--rec:#c9361a;--on-rec:#ffffff;--rewind:#00796b;--on-rewind:#ffffff;--gold:#8a5a00;--on-gold:#ffffff;--danger:#b3261e;--focus:#1b1622;--shadow-card:0 8px 24px rgba(27,22,34,.08)}
+@media (prefers-color-scheme: light){:root:not([data-theme=dark]){color-scheme:light;--bg:#fbf6ee;--surface:#ffffff;--surface-raised:#f3ebdf;--ink:#1b1622;--ink-muted:#5e5468;--border:#e3d9cb;--rec:#c9361a;--on-rec:#ffffff;--rewind:#00796b;--on-rewind:#ffffff;--gold:#8a5a00;--on-gold:#ffffff;--danger:#b3261e;--focus:#1b1622;--shadow-card:0 8px 24px rgba(27,22,34,.08)}}
+
+.bt-studio, .bt-round, .bt-rec, .bt-play, .bt-btn { box-sizing: border-box; font-family: var(--font-sans); }
+.bt-studio *, .bt-round *, .bt-rec *, .bt-play * { box-sizing: border-box; }
+.bt-ic { display: inline-flex; }
+.bt-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bt-ic svg .bt-fill { fill: currentColor; stroke: none; }
+.bt-grow { flex: 1 1 auto; }
+.bt-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bt-hint { margin: 0; color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+
+/* app shell */
+.bt-studio { color: var(--ink); background: var(--bg); padding: var(--space-6); max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
+.bt-studio__title { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+.bt-studio__lede { margin: var(--space-2) 0 0; color: var(--ink-muted); font-size: 16px; line-height: 24px; }
+
+.bt-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.bt-steps li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted); font-size: 14px; line-height: 20px; font-weight: 600; }
+.bt-steps__n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--surface-raised); color: var(--ink); font-size: 13px; }
+.bt-steps__n .bt-ic svg { width: 16px; height: 16px; }
+.bt-steps li.is-active { color: var(--ink); border-color: var(--ink); }
+.bt-steps li.is-active .bt-steps__n { background: var(--ink); color: var(--bg); }
+.bt-steps li.is-done .bt-steps__n { background: var(--rewind); color: var(--on-rewind); }
+
+.bt-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); box-shadow: var(--shadow-card); }
+.bt-panel__title { font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 700; margin: 0; }
+.bt-panel__hint { margin: 0; color: var(--ink-muted); font-size: 16px; line-height: 24px; }
+.bt-hero { display: flex; flex-direction: column; gap: var(--space-3); }
+.bt-hero .bt-wave { height: 40px; }
+.bt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.bt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.bt-recrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+
+.bt-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.bt-field label { font-size: 15px; line-height: 20px; font-weight: 600; }
+.bt-input { font: inherit; font-size: 16px; line-height: 24px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--ink-muted); background: var(--bg); color: var(--ink); width: 100%; }
+.bt-input::placeholder { color: var(--ink-muted); }
+
+.bt-alert { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--danger); color: var(--danger); background: var(--surface); font-size: 15px; line-height: 22px; }
+.bt-upload { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: 14px; line-height: 20px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.bt-upload:hover { color: var(--ink); }
+.bt-upload.is-disabled { pointer-events: none; opacity: .5; }
+.bt-upload .bt-ic svg { width: 16px; height: 16px; }
+.bt-upload:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+.bt-answer { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); }
+.bt-answer__cap { font-size: 12px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
+.bt-answer__name { font-family: var(--font-display); font-size: 24px; line-height: 30px; font-weight: 700; }
+
+/* record button */
+.bt-rec { display: inline-flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-6) var(--space-2) var(--space-2); border: 0; border-radius: var(--radius-pill); background: var(--rec); color: var(--on-rec); font-size: 18px; line-height: 24px; font-weight: 700; cursor: pointer; }
+.bt-rec__dot { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--on-rec); color: var(--rec); }
+.bt-rec__dot .bt-ic svg { width: 24px; height: 24px; }
+.bt-rec__time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+.bt-rec--recording .bt-rec__dot { animation: bt-pulse 1.2s ease-in-out infinite; }
+.bt-rec--busy { cursor: progress; opacity: .75; }
+@keyframes bt-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(.88); } }
+
+/* play button */
+.bt-play { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bt-play__icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ink); color: var(--bg); }
+.bt-play--rewind .bt-play__icon { background: var(--rewind); color: var(--on-rewind); }
+.bt-play--gold .bt-play__icon { background: var(--gold); color: var(--on-gold); }
+.bt-play--rec .bt-play__icon { background: var(--rec); color: var(--on-rec); }
+.bt-play__text { min-width: 0; }
+.bt-play__label { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.bt-play__sub { display: block; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.bt-play__off { display: none; }
+.bt-play.is-playing .bt-play__on { display: none; }
+.bt-play.is-playing .bt-play__off { display: inline-flex; }
+.bt-play.is-playing { border-color: var(--ink); }
+.bt-play:disabled { opacity: .5; cursor: not-allowed; }
+.bt-play--lg { min-height: 72px; }
+.bt-play--lg .bt-play__icon { width: 56px; height: 56px; }
+.bt-play--lg .bt-play__icon .bt-ic svg { width: 26px; height: 26px; }
+.bt-play--lg .bt-play__label { font-size: 18px; line-height: 24px; }
+.bt-play--lg .bt-play__sub { font-size: 14px; line-height: 20px; }
+
+/* waveform */
+.bt-wave { display: block; width: 100%; height: 32px; }
+.bt-wave rect { fill: var(--ink-muted); }
+.bt-wave--rewind rect { fill: var(--rewind); }
+.bt-wave--gold rect { fill: var(--gold); }
+.bt-wave--rec rect { fill: var(--rec); }
+
+/* buttons */
+.bt-btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-4); border: 1px solid var(--ink-muted); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: 15px; line-height: 20px; font-weight: 600; cursor: pointer; }
+.bt-btn .bt-ic svg { width: 18px; height: 18px; }
+.bt-btn:hover { background: var(--surface-raised); }
+.bt-btn--primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.bt-btn--primary:hover { background: var(--ink); opacity: .9; }
+.bt-btn--gold { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.bt-btn--gold:hover { background: var(--gold); opacity: .9; }
+.bt-btn--rewind { background: var(--rewind); color: var(--on-rewind); border-color: var(--rewind); }
+.bt-btn--rec { background: var(--rec); color: var(--on-rec); border-color: var(--rec); }
+.bt-btn--ghost { border-color: var(--border); }
+.bt-btn--danger { color: var(--danger); border-color: var(--border); }
+.bt-btn.is-armed { border-color: var(--danger); }
+.bt-iconbtn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.bt-iconbtn:hover { background: var(--surface-raised); }
+.bt-iconbtn:disabled { opacity: .5; cursor: not-allowed; }
+
+.bt-rec:focus-visible, .bt-play:focus-visible, .bt-btn:focus-visible, .bt-iconbtn:focus-visible, .bt-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* history */
+.bt-history { display: flex; flex-direction: column; gap: var(--space-4); }
+.bt-history__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.bt-history__title { font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 700; margin: 0 0 var(--space-1); }
+.bt-empty { margin: 0; padding: var(--space-6); border: 1px dashed var(--border); border-radius: var(--radius-lg); color: var(--ink-muted); text-align: center; }
+
+.bt-round { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-6) var(--space-6); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); color: var(--ink); }
+.bt-round.is-current { border-color: var(--ink-muted); }
+.bt-round__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.bt-round__title { font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 700; margin: 0; }
+.bt-round__now { font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--ink-muted); }
+.bt-round__meta { margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.bt-round__facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: 0; }
+.bt-round__facts dt { font-size: 12px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-muted); }
+.bt-round__facts dd { margin: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+.bt-round__clips { display: flex; flex-direction: column; gap: var(--space-2); }
+.bt-round__foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.bt-cliprow { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+
+.bt-badge { flex: none; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-size: 12px; line-height: 16px; font-weight: 700; background: var(--surface-raised); color: var(--ink); }
+.bt-badge--won { background: var(--rewind); color: var(--on-rewind); }
+.bt-badge--lost { background: var(--rec); color: var(--on-rec); }
+.bt-badge--rev { background: var(--gold); color: var(--on-gold); }
+
+@media (max-width: 560px) {
+  .bt-studio { padding: var(--space-4); }
+  .bt-studio__title { font-size: 32px; line-height: 36px; }
+  .bt-steps__t { display: none; }
+  .bt-steps li { justify-content: center; }
+  .bt-panel { padding: var(--space-4); }
+  .bt-pair, .bt-round__facts { grid-template-columns: 1fr; }
+  .bt-round { padding: var(--space-4); }
+  .bt-cliprow { grid-template-columns: minmax(0, 1fr) auto; }
+  .bt-cliprow__wave { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bt-rec--recording .bt-rec__dot { animation: none; } }
+.bt-btn--rewind:hover { background: var(--rewind); }
+.bt-btn--rec:hover { background: var(--rec); }
+
+
+html,body{margin:0;background:var(--bg);overflow-x:clip}
+.bt-upload{min-height:44px;padding:8px 16px;border:1px solid var(--ink-muted);border-radius:var(--radius-pill);text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}
+.bt-upload:hover{background:var(--surface-raised)}
+.bt-upload .bt-ic svg{width:18px;height:18px}
+.framed .bt-iconbtn{display:none}
+.framed .bt-cliprow{grid-template-columns:minmax(0,17rem) minmax(0,1fr)}
+@media(max-width:560px){.framed .bt-cliprow{grid-template-columns:minmax(0,1fr)}}
+
+.howto{max-width:760px;margin:16px auto 0;padding:12px 16px;border-radius:var(--radius-md);background:var(--surface-raised);color:var(--ink);font:15px/22px var(--font-sans)}
+@media(max-width:792px){.howto{margin:16px 16px 0}}
+</style></head><body>
+
+<div id="app"></div>
+<script>
+{ try { if (window.top !== window) document.documentElement.classList.add("local"); } catch (e) { document.documentElement.classList.add("framed"); } }
+</script>
+<script>
+/* @ds-bundle: {"format":4,"namespace":"ReverseSingingGame","components":[{"name":"ReverseStudio"},{"name":"RecordButton"},{"name":"PlayButton"},{"name":"RoundCard"}]} */
+(function () {
+  "use strict";
+
+  var MAX_SECONDS = 60;
+
+  /* ---------- DOM helper ---------- */
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        var v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === "class") el.className = v;
+        else if (k === "html") el.innerHTML = v;
+        else if (k === "value") el.value = v;
+        else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? "" : v);
+      }
+    }
+    (kids == null ? [] : [].concat(kids)).forEach(function (c) {
+      if (c == null || c === false) return;
+      el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return el;
+  }
+
+  var ICON = {
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" class="bt-fill"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" class="bt-fill"/></svg>',
+    rewind: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6v12L3 12zM21 6v12l-8-6z" class="bt-fill"/></svg>',
+    loop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-3-3M20 15H6l3 3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+    download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  };
+  function ic(name) { return h("span", { class: "bt-ic", html: ICON[name] || "" }); }
+
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+  function when(ts) {
+    try { return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+    catch (e) { return ""; }
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* ---------- storage: IndexedDB, falls back to memory ---------- */
+  var DB_NAME = "reverse-singing-game", STORE = "rounds", memory = [], dbP = null;
+  function openDB() {
+    if (dbP) return dbP;
+    dbP = new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore(STORE, { keyPath: "id" }); };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return dbP;
+  }
+  function run(mode, fn) {
+    return openDB().then(function (db) {
+      if (!db) return fn(null);
+      return new Promise(function (resolve, reject) {
+        var t = db.transaction(STORE, mode), req = fn(t.objectStore(STORE));
+        t.oncomplete = function () { resolve(req && "result" in req ? req.result : undefined); };
+        t.onerror = function () { reject(t.error); };
+        t.onabort = function () { reject(t.error); };
+      });
+    });
+  }
+  var store = {
+    all: function () {
+      return run("readonly", function (s) { return s ? s.getAll() : null; }).then(function (list) {
+        list = list || memory.slice();
+        return list.sort(function (a, b) { return b.createdAt - a.createdAt; });
+      }).catch(function () { return memory.slice(); });
+    },
+    put: function (r) {
+      var i = memory.findIndex(function (m) { return m.id === r.id; });
+      if (i >= 0) memory[i] = r; else memory.push(r);
+      return run("readwrite", function (s) { return s ? s.put(r) : null; }).catch(function () {});
+    },
+    remove: function (id) {
+      memory = memory.filter(function (m) { return m.id !== id; });
+      return run("readwrite", function (s) { return s ? s.delete(id) : null; }).catch(function () {});
+    },
+    clear: function () {
+      memory = [];
+      return run("readwrite", function (s) { return s ? s.clear() : null; }).catch(function () {});
+    }
+  };
+
+  /* ---------- audio ---------- */
+  var actx = null;
+  function audioCtx() {
+    if (!actx) { var C = window.AudioContext || window.webkitAudioContext; actx = new C(); }
+    return actx;
+  }
+  function decode(blob) {
+    return blob.arrayBuffer().then(function (ab) {
+      return new Promise(function (res, rej) { audioCtx().decodeAudioData(ab, res, rej); });
+    });
+  }
+  function reverseBuffer(buf) {
+    var out = audioCtx().createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (var c = 0; c < buf.numberOfChannels; c++) {
+      var src = buf.getChannelData(c), dst = out.getChannelData(c), n = src.length;
+      for (var i = 0; i < n; i++) dst[i] = src[n - 1 - i];
+    }
+    return out;
+  }
+  function toWav(buf) {
+    var n = buf.length, ch = buf.numberOfChannels, rate = buf.sampleRate, mono = new Float32Array(n), c, i;
+    for (c = 0; c < ch; c++) { var d = buf.getChannelData(c); for (i = 0; i < n; i++) mono[i] += d[i] / ch; }
+    var ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+    function str(o, s) { for (var j = 0; j < s.length; j++) v.setUint8(o + j, s.charCodeAt(j)); }
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, "data"); v.setUint32(40, n * 2, true);
+    for (i = 0; i < n; i++) { var s = Math.max(-1, Math.min(1, mono[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([ab], { type: "audio/wav" });
+  }
+  function peaks(buf, count) {
+    var d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / count)), out = [], max = 0;
+    for (var k = 0; k < count; k++) {
+      var m = 0, s = k * step, e = Math.min(d.length, s + step);
+      for (var i = s; i < e; i++) { var a = Math.abs(d[i]); if (a > m) m = a; }
+      out.push(m); if (m > max) max = m;
+    }
+    return out.map(function (x) { return max ? Math.round((x / max) * 100) / 100 : 0; });
+  }
+  /** Turn any recorded or uploaded audio into {orig, rev, duration, peaks}; orig and rev are WAV blobs. */
+  function processBlob(blob) {
+    return decode(blob).then(function (buf) {
+      if (buf.duration < 0.3) throw new Error("too-short");
+      return { orig: toWav(buf), rev: toWav(reverseBuffer(buf)), duration: buf.duration, peaks: peaks(buf, 48) };
+    });
+  }
+
+  function makeRecorder() {
+    var self = {}, stream = null, rec = null, chunks = [];
+    self.start = function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+        var e = new Error("unsupported"); e.name = "Unsupported"; return Promise.reject(e);
+      }
+      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
+        .then(function (s) {
+          stream = s; chunks = []; rec = new MediaRecorder(s);
+          rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
+          rec.start();
+        });
+    };
+    self.stop = function () {
+      return new Promise(function (res) {
+        rec.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          res(new Blob(chunks, { type: rec.mimeType || "audio/webm" }));
+        };
+        rec.stop();
+      });
+    };
+    return self;
+  }
+
+  /* ---------- one shared player ---------- */
+  var current = { audio: null, url: null, key: null };
+  function syncPlaying() {
+    var nodes = document.querySelectorAll("[data-play-key]");
+    for (var i = 0; i < nodes.length; i++) {
+      var on = nodes[i].getAttribute("data-play-key") === current.key;
+      nodes[i].classList.toggle("is-playing", on);
+      nodes[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  function stopPlayback() {
+    if (current.audio) { current.audio.onended = null; current.audio.pause(); }
+    if (current.url) URL.revokeObjectURL(current.url);
+    current = { audio: null, url: null, key: null };
+    syncPlaying();
+  }
+  function play(blob, key) {
+    var same = current.key === key;
+    stopPlayback();
+    if (same || !blob) return;
+    var url = URL.createObjectURL(blob), a = new Audio(url);
+    current = { audio: a, url: url, key: key };
+    a.onended = stopPlayback;
+    var p = a.play(); if (p && p.catch) p.catch(stopPlayback);
+    syncPlaying();
+  }
+  function download(blob, name) {
+    var u = URL.createObjectURL(blob), l = document.createElement("a");
+    l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+  }
+
+  /* ---------- components ---------- */
+  function RecordButton(p) {
+    p = p || {};
+    var st = p.state || "idle";
+    var label = p.label || (st === "recording" ? "Stop" : st === "busy" ? "Reversing\u2026" : "Record");
+    if (st === "recording") label = p.stopLabel || "Stop";
+    if (st === "busy") label = "Reversing\u2026";
+    return h("button", { type: "button", class: "bt-rec bt-rec--" + st, disabled: st === "busy", onclick: p.onClick || null }, [
+      h("span", { class: "bt-rec__dot" }, [ic(st === "recording" ? "stop" : "mic")]),
+      h("span", { class: "bt-rec__label" }, label),
+      st === "recording" ? h("span", { class: "bt-rec__time", "data-rec-time": "", "aria-label": "Recording time" }, fmt(p.seconds)) : null
+    ]);
+  }
+
+  function PlayButton(p) {
+    p = p || {};
+    var key = p.playKey || "k" + uid();
+    var b = h("button", {
+      type: "button",
+      class: "bt-play bt-play--" + (p.tone || "plain") + (p.size === "lg" ? " bt-play--lg" : ""),
+      "data-play-key": key, "aria-pressed": "false", disabled: !p.blob,
+      onclick: function () { play(p.blob, key); }
+    }, [
+      h("span", { class: "bt-play__icon" }, [h("span", { class: "bt-play__on" }, [ic(p.icon || "play")]), h("span", { class: "bt-play__off" }, [ic("stop")])]),
+      h("span", { class: "bt-play__text" }, [
+        h("span", { class: "bt-play__label" }, p.label || "Play"),
+        p.sub ? h("span", { class: "bt-play__sub" }, p.sub) : null
+      ])
+    ]);
+    if (current.key === key) { b.classList.add("is-playing"); b.setAttribute("aria-pressed", "true"); }
+    return b;
+  }
+
+  function Waveform(list, opts) {
+    opts = opts || {};
+    var NSV = "http://www.w3.org/2000/svg", pk = (list || []).slice();
+    if (opts.reversed) pk.reverse();
+    var n = pk.length || 1, w = n * 6;
+    var svg = document.createElementNS(NSV, "svg");
+    svg.setAttribute("viewBox", "0 0 " + w + " 32");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "bt-wave bt-wave--" + (opts.tone || "plain"));
+    svg.setAttribute("aria-hidden", "true");
+    pk.forEach(function (v, i) {
+      var hh = Math.max(2, v * 30), r = document.createElementNS(NSV, "rect");
+      r.setAttribute("x", i * 6 + 1); r.setAttribute("y", 16 - hh / 2);
+      r.setAttribute("width", 4); r.setAttribute("height", hh); r.setAttribute("rx", 2);
+      svg.appendChild(r);
+    });
+    return svg;
+  }
+
+  function clipRow(o) {
+    return h("div", { class: "bt-cliprow" }, [
+      PlayButton({ label: o.label, sub: o.sub, blob: o.blob, tone: o.tone, playKey: o.key, icon: o.icon }),
+      h("div", { class: "bt-cliprow__wave" }, [Waveform(o.peaks, { tone: o.tone, reversed: o.reversed })]),
+      h("button", { type: "button", class: "bt-iconbtn", disabled: !o.blob, title: "Download", "aria-label": "Download " + o.label,
+        onclick: function () { download(o.blob, o.file); } }, [ic("download")])
+    ]);
+  }
+
+  function confirmButton(label, icon, cls, onConfirm) {
+    var armed = false, t = null;
+    var b = h("button", { type: "button", class: cls }, [ic(icon), h("span", null, label)]);
+    b.addEventListener("click", function () {
+      if (armed) { clearTimeout(t); onConfirm(); return; }
+      armed = true; b.lastChild.textContent = "Tap again to confirm"; b.classList.add("is-armed");
+      t = setTimeout(function () { armed = false; b.lastChild.textContent = label; b.classList.remove("is-armed"); }, 3000);
+    });
+    return b;
+  }
+
+  function RoundCard(p) {
+    p = p || {};
+    var r = p.round || {}, revealed = !!r.revealed, n = r.number || 1;
+    var status = r.result === "won" ? ["Guessed it", "won"] : r.result === "lost" ? ["Stumped", "lost"]
+      : revealed ? ["Revealed", "rev"] : r.mimic ? ["Guessing", "play"] : ["Waiting for player 2", "play"];
+    var rows = [];
+    if (r.song) rows.push(clipRow({ label: "Player 1, backwards", sub: "What player 2 hears first", blob: r.song.rev, peaks: r.song.peaks,
+      reversed: true, tone: "rewind", key: r.id + ":p1rev", icon: "rewind", file: "round-" + n + "-backwards.wav" }));
+    if (r.mimic) {
+      rows.push(clipRow({ label: "Player 2, copying", sub: "Their go at the backwards sound", blob: r.mimic.orig, peaks: r.mimic.peaks,
+        tone: "plain", key: r.id + ":p2", icon: "play", file: "round-" + n + "-copy.wav" }));
+      rows.push(clipRow({ label: "Reverse of reverse", sub: "The copy flipped back", blob: r.mimic.rev, peaks: r.mimic.peaks,
+        reversed: true, tone: "gold", key: r.id + ":p2rev", icon: "loop", file: "round-" + n + "-reverse-of-reverse.wav" }));
+    }
+    if (r.song && revealed) rows.push(clipRow({ label: "Player 1, original", sub: "The real thing", blob: r.song.orig, peaks: r.song.peaks,
+      tone: "rec", key: r.id + ":p1", icon: "play", file: "round-" + n + "-original.wav" }));
+
+    return h("article", { class: "bt-round" + (p.current ? " is-current" : "") }, [
+      h("header", { class: "bt-round__head" }, [
+        h("div", null, [
+          h("h3", { class: "bt-round__title" }, ["Round " + n, p.current ? h("span", { class: "bt-round__now" }, " \u00b7 in play") : null]),
+          h("p", { class: "bt-round__meta" }, when(r.createdAt))
+        ]),
+        h("span", { class: "bt-badge bt-badge--" + status[1] }, status[0])
+      ]),
+      h("dl", { class: "bt-round__facts" }, [
+        h("div", null, [h("dt", null, "Song"), h("dd", null, revealed ? (r.secret || "No title saved") : "Hidden until the reveal")]),
+        h("div", null, [h("dt", null, "Guess"), h("dd", null, r.guess || "None yet")])
+      ]),
+      h("div", { class: "bt-round__clips" }, rows),
+      h("footer", { class: "bt-round__foot" }, [
+        !revealed && r.song && p.onReveal ? confirmButton("Reveal", "eye", "bt-btn bt-btn--ghost", function () { p.onReveal(r); }) : null,
+        !p.current && !revealed && !r.result && p.onContinue ? h("button", { type: "button", class: "bt-btn bt-btn--ghost", onclick: function () { p.onContinue(r); } }, [ic("play"), "Continue"]) : null,
+        h("span", { class: "bt-grow" }),
+        p.onDelete ? confirmButton("Delete", "trash", "bt-btn bt-btn--danger", function () { p.onDelete(r); }) : null
+      ])
+    ]);
+  }
+
+  /* ---------- the app ---------- */
+  function ReverseStudio(root, opts) {
+    opts = opts || {};
+    var S = { history: [], round: null, rec: "idle", seconds: 0, error: "", loaded: false };
+    var recorder = null, timer = null;
+
+    function freshRound() {
+      return { id: uid(), createdAt: Date.now(), number: 0, secret: "", guess: "", song: null, mimic: null, revealed: false, result: null };
+    }
+    S.round = freshRound();
+
+    function nextNumber() { return S.history.reduce(function (m, r) { return Math.max(m, r.number || 0); }, 0) + 1; }
+    function refresh() { return store.all().then(function (list) { S.history = list; S.loaded = true; render(); }); }
+    function save(r) { return store.put(r).then(refresh); }
+    function step() { var r = S.round; return !r.song ? 1 : !r.mimic ? 2 : 3; }
+
+    function micMessage(e) {
+      var name = e && e.name;
+      if (name === "NotAllowedError" || name === "SecurityError")
+        return "Microphone access was blocked. Allow the mic for this page (or open it in its own browser tab), or upload a voice memo below.";
+      if (name === "NotFoundError") return "No microphone found. Plug one in, or upload a voice memo below.";
+      return "This browser can't record here. Upload a voice memo below instead.";
+    }
+
+    function handleBlob(blob) {
+      S.rec = "busy"; S.error = ""; render();
+      return processBlob(blob).then(function (clip) {
+        var r = S.round;
+        if (!r.song) { r.number = nextNumber(); r.createdAt = Date.now(); r.song = clip; }
+        else r.mimic = clip;
+        S.rec = "idle";
+        return save(r);
+      }).catch(function (e) {
+        S.rec = "idle";
+        S.error = e && e.message === "too-short" ? "That was too short. Record at least a second or two."
+          : "Couldn't read that audio. Try again, or upload a different file.";
+        render();
+      });
+    }
+
+    function toggleRecord() {
+      if (S.rec === "recording") {
+        clearInterval(timer); S.rec = "busy"; render();
+        recorder.stop().then(handleBlob);
+        return;
+      }
+      stopPlayback();
+      recorder = makeRecorder();
+      recorder.start().then(function () {
+        S.rec = "recording"; S.seconds = 0; S.error = ""; render();
+        var t0 = Date.now();
+        timer = setInterval(function () {
+          S.seconds = (Date.now() - t0) / 1000;
+          var el = root.querySelector("[data-rec-time]");
+          if (el) el.textContent = fmt(S.seconds);
+          if (S.seconds >= MAX_SECONDS) toggleRecord();
+        }, 200);
+      }).catch(function (e) { S.rec = "idle"; S.error = micMessage(e); render(); });
+    }
+
+    function uploader() {
+      var input = h("input", { type: "file", accept: "audio/*", class: "bt-visually-hidden", onchange: function () {
+        if (input.files && input.files[0]) handleBlob(input.files[0]);
+      } });
+      return h("label", { class: "bt-upload" + (S.rec !== "idle" ? " is-disabled" : "") }, [input, ic("upload"), "Upload a recording"]);
+    }
+
+    function recorderBlock(label) {
+      return h("div", { class: "bt-recrow" }, [
+        RecordButton({ state: S.rec, label: label, seconds: S.seconds, onClick: toggleRecord }),
+        S.rec === "recording" ? h("span", { class: "bt-hint" }, "Stops by itself at " + fmt(MAX_SECONDS)) : uploader()
+      ]);
+    }
+
+    function field(label, id, value, placeholder, onInput, onChange) {
+      return h("div", { class: "bt-field" }, [
+        h("label", { for: id }, label),
+        h("input", { id: id, class: "bt-input", type: "text", autocomplete: "off", value: value || "", placeholder: placeholder,
+          oninput: function (e) { onInput(e.target.value); }, onchange: onChange || null })
+      ]);
+    }
+
+    function stepper(st) {
+      var names = ["Player 1 sings", "Player 2 copies", "Guess the song"];
+      return h("ol", { class: "bt-steps", "aria-label": "Round progress" }, names.map(function (t, i) {
+        var n = i + 1, cls = n < st ? "is-done" : n === st ? "is-active" : "";
+        return h("li", { class: cls, "aria-current": n === st ? "step" : null }, [
+          h("span", { class: "bt-steps__n" }, n < st ? ic("check") : String(n)),
+          h("span", { class: "bt-steps__t" }, t)
+        ]);
+      }));
+    }
+
+    function panel(st) {
+      var r = S.round, kids = [];
+      if (st === 1) {
+        kids.push(h("h2", { class: "bt-panel__title" }, "Player 1: sing a song"));
+        kids.push(h("p", { class: "bt-panel__hint" }, "Sing or hum a few lines. 10 to 20 seconds works best. Player 2, look away!"));
+        kids.push(field("Song name (secret, shown at the reveal)", "bt-secret", r.secret, "e.g. Happy Birthday", function (v) { r.secret = v; }));
+        kids.push(recorderBlock("Record my song"));
+      } else if (st === 2) {
+        kids.push(h("h2", { class: "bt-panel__title" }, "Player 2: copy the backwards sound"));
+        kids.push(h("div", { class: "bt-hero" }, [
+          PlayButton({ label: "Play it backwards", sub: fmt(r.song.duration) + " of player 1, reversed", blob: r.song.rev, tone: "rewind", size: "lg", playKey: r.id + ":p1rev", icon: "rewind" }),
+          Waveform(r.song.peaks, { tone: "rewind", reversed: true })
+        ]));
+        kids.push(h("p", { class: "bt-panel__hint" }, "Listen as many times as you like, then record yourself making exactly those sounds. Don't try to sing words, just copy the noises."));
+        kids.push(recorderBlock("Record my copy"));
+        kids.push(h("div", { class: "bt-actions" }, [
+          h("button", { type: "button", class: "bt-btn bt-btn--ghost", onclick: function () { stopPlayback(); r.song = null; store.remove(r.id).then(refresh); } }, [ic("redo"), "Player 1 re-record"])
+        ]));
+      } else {
+        kids.push(h("h2", { class: "bt-panel__title" }, "Reverse of reverse: what's the song?"));
+        kids.push(h("div", { class: "bt-hero" }, [
+          PlayButton({ label: "Play reverse of reverse", sub: "Player 2's copy, flipped back the right way", blob: r.mimic.rev, tone: "gold", size: "lg", playKey: r.id + ":p2rev", icon: "loop" }),
+          Waveform(r.mimic.peaks, { tone: "gold", reversed: true })
+        ]));
+        kids.push(h("div", { class: "bt-pair" }, [
+          PlayButton({ label: "Backwards original", sub: "Player 1, reversed", blob: r.song.rev, tone: "rewind", playKey: r.id + ":p1rev", icon: "rewind" }),
+          PlayButton({ label: "My copy", sub: "Player 2, as recorded", blob: r.mimic.orig, tone: "plain", playKey: r.id + ":p2", icon: "play" })
+        ]));
+        kids.push(field("Player 2's guess", "bt-guess", r.guess, "Type the song you think it is", function (v) { r.guess = v; }, function () { store.put(r).then(refresh); }));
+        if (!r.revealed) {
+          kids.push(h("div", { class: "bt-actions" }, [
+            h("button", { type: "button", class: "bt-btn bt-btn--gold", onclick: function () {
+              r.revealed = true; save(r).then(function () { play(r.song.orig, r.id + ":p1"); });
+            } }, [ic("eye"), "Reveal the answer"]),
+            h("button", { type: "button", class: "bt-btn bt-btn--ghost", onclick: function () { stopPlayback(); r.mimic = null; save(r); } }, [ic("redo"), "Copy it again"])
+          ]));
+        } else {
+          kids.push(h("div", { class: "bt-answer" }, [
+            h("span", { class: "bt-answer__cap" }, "It was"),
+            h("strong", { class: "bt-answer__name" }, r.secret || "Player 1 didn't type a name"),
+            PlayButton({ label: "Player 1, original", sub: "The real thing", blob: r.song.orig, tone: "rec", playKey: r.id + ":p1", icon: "play" })
+          ]));
+          kids.push(h("p", { class: "bt-panel__hint" }, "Did player 2 get it?"));
+          kids.push(h("div", { class: "bt-actions" }, [
+            h("button", { type: "button", class: "bt-btn" + (r.result === "won" ? " bt-btn--rewind" : ""), "aria-pressed": r.result === "won" ? "true" : "false",
+              onclick: function () { r.result = "won"; save(r); } }, [ic("check"), "Got it"]),
+            h("button", { type: "button", class: "bt-btn" + (r.result === "lost" ? " bt-btn--rec" : ""), "aria-pressed": r.result === "lost" ? "true" : "false",
+              onclick: function () { r.result = "lost"; save(r); } }, [ic("x"), "Missed it"]),
+            h("span", { class: "bt-grow" }),
+            h("button", { type: "button", class: "bt-btn bt-btn--primary", onclick: function () { stopPlayback(); S.round = freshRound(); render(); } }, [ic("plus"), "New round"])
+          ]));
+        }
+      }
+      if (S.error) kids.splice(1, 0, h("p", { class: "bt-alert", role: "alert" }, S.error));
+      return h("section", { class: "bt-panel", "aria-live": "polite" }, kids);
+    }
+
+    function history() {
+      var done = S.history.filter(function (r) { return r.result; });
+      var won = done.filter(function (r) { return r.result === "won"; }).length;
+      var head = h("div", { class: "bt-history__head" }, [
+        h("div", null, [
+          h("h2", { class: "bt-history__title" }, "History"),
+          h("p", { class: "bt-hint" }, done.length ? "Player 2 guessed " + won + " of " + done.length + " songs" : "Every round is saved on this device.")
+        ]),
+        S.history.length ? confirmButton("Clear all", "trash", "bt-btn bt-btn--danger", function () {
+          stopPlayback(); store.clear().then(function () { if (S.round.song) S.round = freshRound(); refresh(); });
+        }) : null
+      ]);
+      var list = S.history.length ? S.history.map(function (r) {
+        var isCur = r.id === S.round.id;
+        return RoundCard({
+          round: isCur ? S.round : r, current: isCur,
+          onReveal: function (x) { var t = isCur ? S.round : x; t.revealed = true; save(t); },
+          onContinue: function (x) { stopPlayback(); S.round = x; render(); root.scrollIntoView && root.scrollIntoView({ behavior: "smooth", block: "start" }); },
+          onDelete: function (x) { stopPlayback(); store.remove(x.id).then(function () { if (isCur) S.round = freshRound(); refresh(); }); }
+        });
+      }) : [h("p", { class: "bt-empty" }, S.loaded ? "No rounds yet. Record a song to start." : "Loading\u2026")];
+      return h("section", { class: "bt-history" }, [head].concat(list));
+    }
+
+    function render() {
+      var active = document.activeElement, activeId = active && root.contains(active) ? active.id : null;
+      root.innerHTML = "";
+      root.classList.add("bt-studio");
+      root.appendChild(h("header", { class: "bt-studio__head" }, [
+        h("h1", { class: "bt-studio__title" }, opts.title || "Reverse Singing Game"),
+        h("p", { class: "bt-studio__lede" }, "Sing it. Flip it. Copy it. Flip it back. Guess the song.")
+      ]));
+      var st = step();
+      root.appendChild(stepper(st));
+      root.appendChild(panel(st));
+      root.appendChild(history());
+      if (activeId) { var el = document.getElementById(activeId); if (el) el.focus(); }
+      syncPlaying();
+    }
+
+    render();
+    refresh();
+    return { destroy: function () { clearInterval(timer); stopPlayback(); root.innerHTML = ""; } };
+  }
+
+  window.ReverseSingingGame = {
+    ReverseStudio: ReverseStudio,
+    RecordButton: RecordButton,
+    PlayButton: PlayButton,
+    RoundCard: RoundCard,
+    Waveform: Waveform,
+    audio: { processBlob: processBlob, play: play, stop: stopPlayback }
+  };
+})();
+
+</script>
+<script>{ ReverseSingingGame.ReverseStudio(document.getElementById("app")); }</script>
+</body></html>
